@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Quick Decide - Uber</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Quick Decide" />
+  <meta name="theme-color" content="#11141a" />
+  <style>
+    :root{--bg:#11141a;--surface:#181d26;--muted:#b3bac2;--green:#5ee670;--yellow:#f6c54d;--red:#ff7d7a;--line:#2c3341;}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--muted);font-family:sans-serif;min-height:100vh;padding:16px}.app{max-width:430px;margin:0 auto;display:grid;gap:12px}
+    .card{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:16px;grid-gap:12px;display:grid}.badge{font-size:22px;font-weight:900;line-height:1;text-align:center;margin-bottom:12px}.signals{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .pin{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:12px;text-align:center}.pin strong{display:block;color:#fff;font-size:14px;font-weight:900}.pin span{color:var(--muted);font-size:11px}
+    .progress{display:grid;gap:8px}.progress label{font-size:12px;color:var(--muted)}.bar{height:6px;border-radius:999px;background:var(--line);overflow:hidden}.bar div{height:100%;width:100%;background:linear-gradient(90deg,var(--green),var(--yellow));transition:width .8s ease}
+    .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px}.btn{min-height:50px;border:none;border-radius:18px;font-size:16px;font-weight:900;text-align:center}.reject{background:rgba(255,125,122,.14);color:var(--red)}.accept{background:linear-gradient(180deg,#5ee670,#2dc944);color:#07101c}
+    .panel{background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:14px;display:grid;gap:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:6px}.field label{font-size:12px;color:var(--muted);font-weight:700}.field input{min-height:44px;border-radius:14px;border:1px solid var(--line);background:#111722;color:#fff;padding:0 12px;font-size:15px}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.actions button{min-height:44px;border:none;border-radius:14px;font-weight:800}.ghost{background:var(--surface);color:#fff}.primary{background:#78a8ff;color:#07101c}.note{font-size:12px;line-height:1.45;color:var(--muted)}
+  </style>
+</head>
+<body>
+<main class="app">
+  <section class="card">
+    <div class="badge" id="badgeLabel">Aceitar</div>
+    <div class="signals">
+      <div class="pin"><strong id="perKm">R$ 2,20</strong><span>R$/km</span></div>
+      <div class="pin"><strong id="perHour">R$ 50,45</strong><span>R$/h</span></div>
+    </div>
+    <div class="progress">
+      <label>Tempo para decidir · <strong id="countLabel">12s</strong></label>
+      <div class="bar"><div id="countBar"></div></div>
+    </div>
+    <div class="controls">
+      <button class="btn reject">Rejeitar</button>
+      <button class="btn accept">Aceitar</button>
+    </div>
+  </section>
+  <section class="panel">
+    <div class="grid">
+      <div class="field"><label for="offer">Valor da corrida</label><input id="offer" type="number" step="0.01" value="18.5" /></div>
+      <div class="field"><label for="distance">Distância</label><input id="distance" type="number" step="0.1" value="8.4" /></div>
+      <div class="field"><label for="minutes">Tempo</label><input id="minutes" type="number" step="1" value="22" /></div>
+      <div class="field"><label for="costKm">Custo por km</label><input id="costKm" type="number" step="0.01" value="0.95" /></div>
+      <div class="field"><label for="minKm">Meta R$/km</label><input id="minKm" type="number" step="0.01" value="1.8" /></div>
+      <div class="field"><label for="minHour">Meta R$/h</label><input id="minHour" type="number" step="0.01" value="30" /></div>
+    </div>
+    <div class="actions">
+      <button class="ghost" id="themeBtn">Alternar tema</button>
+      <button class="primary" id="refresh">Atualizar</button>
+    </div>
+    <div class="note">Modo super compacto para decisão rápida. Use o painel para ajustar seus parâmetros, depois feche-o e consulte apenas o badge de Aceitar/Rejeitar.</div>
+  </section>
+</main>
+<script>
+  const money = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+  const $ = id => document.getElementById(id);
+  const els = {
+    offer: $('offer'), distance: $('distance'), minutes: $('minutes'),
+    costKm: $('costKm'), minKm: $('minKm'), minHour: $('minHour'),
+    badgeLabel: $('badgeLabel'), perKm: $('perKm'), perHour: $('perHour'),
+    countLabel: $('countLabel'), countBar: $('countBar')
+  };
+  function n(v) {
+    const x = Number(String(v).replace(',','.'));
+    return Number.isFinite(x) ? Math.max(0,x) : 0;
+  }
+  function render() {
+    const offer = n(els.offer.value);
+    const distance = n(els.distance.value);
+    const minutes = n(els.minutes.value);
+    const costKm = n(els.costKm.value);
+    const minKm = n(els.minKm.value);
+    const minHour = n(els.minHour.value);
+    const perKm = distance > 0 ? offer / distance : 0;
+    const perHour = minutes > 0 ? offer / (minutes / 60) : 0;
+    const verdict = perKm >= minKm && perHour >= minHour ? (offer - (distance * costKm)) > 0 ? 'Aceitar' : 'Talvez' : 'Rejeitar';
+    const bg = verdict === 'Aceitar' ? 'rgba(94,230,112,.18)' :
+               verdict === 'Talvez' ? 'rgba(246,197,77,.18)' :
+               'rgba(255,125,122,.18)';
+    const color = verdict === 'Rejeitar' ? 'var(--red)' : '#fff';
+    els.badgeLabel.textContent = verdict;
+    els.badgeLabel.style.background = bg;
+    els.badgeLabel.style.color = color;
+    els.perKm.textContent = money.format(perKm);
+    els.perHour.textContent = money.format(perHour);
+  }
+  [els.offer,els.distance,els.minutes,els.costKm,els.minKm,els.minHour].forEach(i => i.addEventListener('input', render));
+  document.getElementById('refresh').addEventListener('click', render);
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+  let sec = 12;
+  setInterval(() => {
+    sec = sec <= 1 ? 12 : sec - 1;
+    els.countLabel.textContent = sec + 's';
+    els.countBar.style.width = (sec / 12 * 100) + '%';
+  }, 1000);
+  render();
+</script>
+</body>
+</html>
